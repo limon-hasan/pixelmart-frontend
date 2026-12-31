@@ -1,4 +1,5 @@
 import { MarketplaceShowcase } from "@/components/home/MarketplaceShowcase";
+import { HomeExtraSections } from "@/components/home/HomeExtraSections";
 import type { ApiResponse, Product } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,6 @@ async function getInitialCatalog(): Promise<{
       total: payload.meta?.total ?? payload.data.length,
     };
   } catch {
-    // Client component handles retry & wake-up feedback on cold start
     return { products: [], total: 0 };
   }
 }
@@ -41,6 +41,9 @@ export default async function HomePage() {
   const { products, total } = await getInitialCatalog();
 
   return (
-    <MarketplaceShowcase initialProducts={products} initialTotal={total} />
+    <>
+      <MarketplaceShowcase initialProducts={products} initialTotal={total} />
+      <HomeExtraSections products={products} />
+    </>
   );
 }
