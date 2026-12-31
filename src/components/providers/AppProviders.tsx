@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { Toaster, toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { CartProvider } from "@/components/providers/CartProvider";
 import type { AuthUser } from "@/types";
 
 interface AuthContextValue {
@@ -37,27 +38,39 @@ function extractUserPayload(data: unknown): AuthUser | null {
   return null;
 }
 
+async function fetchMeWithRetry(): Promise<AuthUser | null> {
+  try {
+    const res = await apiFetch<unknown>("/auth/me", { cache: "no-store" });
+    return extractUserPayload(res.data);
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (error.statusCode === 401 || error.statusCode === 403)
+    ) {
+      return null;
+    }
+    // Retry once in case Render cold-started on reload
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      const res = await apiFetch<unknown>("/auth/me", { cache: "no-store" });
+      return extractUserPayload(res.data);
+    } catch {
+      return null;
+    }
+  }
+}
+
 export function AppProviders({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
+    setIsLoading(true);
     try {
-      const res = await apiFetch<unknown>("/auth/me", { cache: "no-store" });
-      const resolved = extractUserPayload(res.data);
+      const resolved = await fetchMeWithRetry();
       setUser(resolved);
       return resolved;
-    } catch (error) {
-      if (
-        error instanceof ApiError &&
-        (error.statusCode === 401 || error.statusCode === 403)
-      ) {
-        setUser(null);
-        return null;
-      }
-      setUser(null);
-      return null;
     } finally {
       setIsLoading(false);
     }
@@ -65,26 +78,14 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-
-    const loadInitialUser = async () => {
-      try {
-        const res = await apiFetch<unknown>("/auth/me", { cache: "no-store" });
-        if (!cancelled) {
-          setUser(extractUserPayload(res.data));
-        }
-      } catch {
-        if (!cancelled) {
-          setUser(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+    const load = async () => {
+      const resolved = await fetchMeWithRetry();
+      if (!cancelled) {
+        setUser(resolved);
+        setIsLoading(false);
       }
     };
-
-    void loadInitialUser();
-
+    void load();
     return () => {
       cancelled = true;
     };
@@ -94,11 +95,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
     try {
       await authClient.signOut();
       setUser(null);
-      toast.success("Signed out successfully");
+      toast.success("Logged out successfully");
       router.push("/");
       router.refresh();
     } catch {
-      toast.error("Could not sign out. Please try again.");
+      toast.error("Could not log out. Please try again.");
     }
   }, [router]);
 
@@ -115,8 +116,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {children}
-      <Toaster richColors position="top-right" closeButton />
+      <CartProvider>
+        {children}
+        <Toaster richColors position="top-right" closeButton />
+      </CartProvider>
     </AuthContext.Provider>
   );
 }
