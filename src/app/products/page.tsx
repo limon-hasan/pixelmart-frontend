@@ -50,10 +50,6 @@ function ExploreProductsContent() {
   const urlSort = searchParams.get("sort") || "newest";
   const urlPage = Math.max(1, Number(searchParams.get("page") || "1") || 1);
 
-  const [searchInput, setSearchInput] = useState(urlSearch);
-  const [minPriceInput, setMinPriceInput] = useState(urlMinPrice);
-  const [maxPriceInput, setMaxPriceInput] = useState(urlMaxPrice);
-
   const [categories, setCategories] = useState<CategorySummary[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({
@@ -62,14 +58,23 @@ function ExploreProductsContent() {
     total: 0,
     totalPages: 1,
   });
-  const [isLoading, setIsLoading] = useState(true);
+  const [retryTick, setRetryTick] = useState(0);
+  const [fetchedKey, setFetchedKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    setSearchInput(urlSearch);
-    setMinPriceInput(urlMinPrice);
-    setMaxPriceInput(urlMaxPrice);
-  }, [urlSearch, urlMinPrice, urlMaxPrice]);
+  const qs = buildQueryString({
+    search: urlSearch,
+    category: urlCategory,
+    minPrice: urlMinPrice,
+    maxPrice: urlMaxPrice,
+    minRating: urlRating,
+    fileType: urlFileType,
+    sort: urlSort,
+    page: urlPage,
+    limit: 6,
+  });
+  const currentKey = `${qs}#${retryTick}`;
+  const isLoading = fetchedKey !== currentKey;
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +85,7 @@ function ExploreProductsContent() {
           setCategories(res.data);
         }
       } catch {
-        // Categories dropdown will remain optional if unavailable
+        // Categories dropdown remains optional if unavailable
       }
     };
     void loadCategories();
@@ -88,6 +93,44 @@ function ExploreProductsContent() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const res = await apiFetch<Product[]>(`/products${qs}`, {
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        const list = Array.isArray(res.data) ? res.data : [];
+        setProducts(list);
+        setMeta(
+          res.meta ?? {
+            page: urlPage,
+            limit: 6,
+            total: list.length,
+            totalPages: 1,
+          },
+        );
+        setErrorMsg(null);
+      } catch (err) {
+        if (cancelled) return;
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "Failed to load marketplace products.",
+        );
+      } finally {
+        if (!cancelled) {
+          setFetchedKey(currentKey);
+        }
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [qs, urlPage, currentKey]);
 
   const updateUrlParams = useCallback(
     (
@@ -105,74 +148,25 @@ function ExploreProductsContent() {
       if (resetPage) {
         next.set("page", "1");
       }
-      const qs = next.toString();
-      router.push(qs ? `/products?${qs}` : "/products");
+      const nextQs = next.toString();
+      router.push(nextQs ? `/products?${nextQs}` : "/products");
     },
     [router, searchParams],
   );
 
-  const fetchCatalog = useCallback(async () => {
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      const qs = buildQueryString({
-        search: urlSearch,
-        category: urlCategory,
-        minPrice: urlMinPrice,
-        maxPrice: urlMaxPrice,
-        minRating: urlRating,
-        fileType: urlFileType,
-        sort: urlSort,
-        page: urlPage,
-        limit: 6,
-      });
-      const res = await apiFetch<Product[]>(`/products${qs}`, {
-        cache: "no-store",
-      });
-      const list = Array.isArray(res.data) ? res.data : [];
-      setProducts(list);
-      setMeta(
-        res.meta ?? {
-          page: urlPage,
-          limit: 6,
-          total: list.length,
-          totalPages: 1,
-        },
-      );
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : "Failed to load marketplace products.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [
-    urlSearch,
-    urlCategory,
-    urlMinPrice,
-    urlMaxPrice,
-    urlRating,
-    urlFileType,
-    urlSort,
-    urlPage,
-  ]);
-
-  useEffect(() => {
-    void fetchCatalog();
-  }, [fetchCatalog]);
-
-  const handleSearchSubmit = (e: FormEvent) => {
+  const handleSearchSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    updateUrlParams({ search: searchInput.trim() });
+    const formData = new FormData(e.currentTarget);
+    const value = String(formData.get("search") ?? "").trim();
+    updateUrlParams({ search: value });
   };
 
-  const handlePriceApply = (e: FormEvent) => {
+  const handlePriceApply = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const formData = new FormData(e.currentTarget);
     updateUrlParams({
-      minPrice: minPriceInput.trim(),
-      maxPrice: maxPriceInput.trim(),
+      minPrice: String(formData.get("minPrice") ?? "").trim(),
+      maxPrice: String(formData.get("maxPrice") ?? "").trim(),
     });
   };
 
@@ -205,6 +199,7 @@ function ExploreProductsContent() {
             </div>
 
             <form
+              key={urlSearch}
               onSubmit={handleSearchSubmit}
               className="shadow-ink-sm flex w-full max-w-md items-center gap-2 rounded-xs border border-ink bg-surface p-1.5"
             >
@@ -212,18 +207,15 @@ function ExploreProductsContent() {
                 <Search className="h-4 w-4 text-ink-muted" />
                 <input
                   type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
+                  name="search"
+                  defaultValue={urlSearch}
                   placeholder="Search title, tag, or description..."
                   className="w-full bg-transparent py-1.5 text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none"
                 />
-                {searchInput && (
+                {urlSearch && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearchInput("");
-                      updateUrlParams({ search: "" });
-                    }}
+                    onClick={() => updateUrlParams({ search: "" })}
                     aria-label="Clear search"
                     className="text-ink-muted hover:text-ink"
                   >
@@ -286,24 +278,28 @@ function ExploreProductsContent() {
               </div>
 
               {/* Price Range */}
-              <form onSubmit={handlePriceApply} className="mt-5">
+              <form
+                key={`${urlMinPrice}-${urlMaxPrice}`}
+                onSubmit={handlePriceApply}
+                className="mt-5"
+              >
                 <label className="block font-mono text-[11px] uppercase tracking-wider text-ink-muted">
                   Price Range (USD)
                 </label>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
                   <input
                     type="number"
+                    name="minPrice"
                     min="0"
-                    value={minPriceInput}
-                    onChange={(e) => setMinPriceInput(e.target.value)}
+                    defaultValue={urlMinPrice}
                     placeholder="Min $"
                     className="w-full rounded-xs border border-rule bg-paper px-2.5 py-2 text-sm focus:border-ink focus:outline-none"
                   />
                   <input
                     type="number"
+                    name="maxPrice"
                     min="0"
-                    value={maxPriceInput}
-                    onChange={(e) => setMaxPriceInput(e.target.value)}
+                    defaultValue={urlMaxPrice}
                     placeholder="Max $"
                     className="w-full rounded-xs border border-rule bg-paper px-2.5 py-2 text-sm focus:border-ink focus:outline-none"
                   />
@@ -411,7 +407,7 @@ function ExploreProductsContent() {
                 <p className="mt-1 text-sm text-ink-muted">{errorMsg}</p>
                 <button
                   type="button"
-                  onClick={() => void fetchCatalog()}
+                  onClick={() => setRetryTick((t) => t + 1)}
                   className="mt-4 inline-flex items-center gap-2 rounded-xs border border-ink bg-ink px-4 py-2 font-mono text-xs uppercase tracking-wider text-paper hover:bg-vermilion"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
