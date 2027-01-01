@@ -200,7 +200,7 @@ export default function BuyerPurchasesPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <span className="rounded-xs border border-rule bg-paper px-2 py-0.5 font-mono text-[10px] uppercase">
-                          {order.orderStatus || order.status || "processing"}
+                          {paid ? "completed" : statusValue}
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-right">
@@ -279,3 +279,4 @@ export default function BuyerPurchasesPage() {
     </DashboardShell>
   );
 }
+
