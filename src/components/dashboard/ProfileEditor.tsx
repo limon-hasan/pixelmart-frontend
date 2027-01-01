@@ -12,7 +12,9 @@ export function ProfileEditor() {
   const { user, refreshUser } = useAuth();
   const [name, setName] = useState(user?.name || "");
   const [image, setImage] = useState(user?.image || "");
-  const [phone, setPhone] = useState(user?.phone || "");
+  const [phone, setPhone] = useState(
+    (user as { phone?: string } | null)?.phone || "",
+  );
   const [bio, setBio] = useState(user?.bio || "");
   const [saving, setSaving] = useState(false);
 
