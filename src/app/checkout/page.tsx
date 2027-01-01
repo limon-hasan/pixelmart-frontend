@@ -69,7 +69,7 @@ function CheckoutContent() {
 
       if (redirectUrl) {
         toast.success(`Redirecting to Stripe for "${targetItem.title}"...`);
-        window.location.href = redirectUrl;
+        window.location.assign(redirectUrl);
         return;
       }
 
@@ -79,9 +79,9 @@ function CheckoutContent() {
         } else {
           removeFromCart(targetItem._id);
         }
-        window.location.href = `/payment/success?session_id=${encodeURIComponent(
+        window.location.assign(`/payment/success?session_id=${encodeURIComponent(
           data.sessionId || ""
-        )}&orderId=${encodeURIComponent(data.orderId || "")}`;
+        )}&orderId=${encodeURIComponent(data.orderId || "")}`);
         return;
       }
 
@@ -317,3 +317,6 @@ export default function CheckoutPage() {
     </AuthGuard>
   );
 }
+
+
+
