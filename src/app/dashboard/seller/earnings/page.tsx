@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { DollarSign, Percent, Wallet } from "lucide-react";
@@ -26,9 +26,9 @@ export default function SellerEarningsPage() {
     const load = async () => {
       try {
         const res = await fetchFirstAvailable<unknown>([
-          "/orders/seller/earnings",
+          "/payments/seller/me?limit=100",
           "/sellers/earnings",
-          "/orders/seller/sales",
+          "/orders/seller/me?limit=100&status=paid",
           "/orders/seller",
         ]);
         if (!cancelled) {
@@ -100,7 +100,7 @@ export default function SellerEarningsPage() {
                 <Icon className="h-4 w-4 text-vermilion" />
               </div>
               <p className="mt-3 font-mono text-3xl font-extrabold text-ink">
-                {loaded ? card.value : "—"}
+                {loaded ? card.value : "â€”"}
               </p>
             </div>
           );
@@ -134,7 +134,7 @@ export default function SellerEarningsPage() {
                         "Product Sale"}
                     </p>
                     <p className="font-mono text-[11px] text-ink-muted">
-                      {new Date(entry.createdAt).toLocaleDateString()} · Gross{" "}
+                      {new Date(entry.createdAt).toLocaleDateString()} Â· Gross{" "}
                       {formatPrice(gross)}
                     </p>
                   </div>
@@ -150,3 +150,4 @@ export default function SellerEarningsPage() {
     </DashboardShell>
   );
 }
+

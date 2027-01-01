@@ -1,10 +1,10 @@
-"use client";
+﻿"use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Download, Loader2 } from "lucide-react";
-import { ApiError, apiFetch } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { useCart } from "@/components/providers/CartProvider";
 
 function PaymentSuccessContent() {
@@ -12,41 +12,46 @@ function PaymentSuccessContent() {
   const sessionId =
     searchParams.get("session_id") || searchParams.get("sessionId") || "";
   const orderId = searchParams.get("orderId") || "";
-  const { clearCart } = useCart();
+  const { removeFromCart, clearCart } = useCart();
 
   const [verifiedSession, setVerifiedSession] = useState<string>("");
   const [statusNote, setStatusNote] = useState<string>(
-    "Your payment has been confirmed and your digital assets are ready.",
+    "Your payment has been confirmed and your digital assets are ready."
   );
+  const cartCleanedRef = useRef(false);
 
   const verifying = Boolean(sessionId) && verifiedSession !== sessionId;
 
   useEffect(() => {
-    clearCart();
+    if (!cartCleanedRef.current) {
+      cartCleanedRef.current = true;
+      const pendingId =
+        typeof window !== "undefined"
+          ? sessionStorage.getItem("pixelmart_pending_product_id")
+          : null;
+      if (pendingId) {
+        removeFromCart(pendingId);
+        sessionStorage.removeItem("pixelmart_pending_product_id");
+      } else {
+        clearCart();
+      }
+    }
+
     if (!sessionId) return;
 
     let cancelled = false;
 
     const verify = async () => {
       try {
-        const endpoints = [
-          `/payments/verify?session_id=${encodeURIComponent(sessionId)}`,
-          `/payments/verify-session?sessionId=${encodeURIComponent(sessionId)}`,
-        ];
-
-        for (const ep of endpoints) {
-          try {
-            const res = await apiFetch<Record<string, unknown>>(ep, {
-              cache: "no-store",
-            });
-            if (!cancelled && res.message) {
-              setStatusNote(res.message);
-            }
-            return;
-          } catch (err) {
-            if (err instanceof ApiError && err.statusCode === 404) continue;
-            throw err;
+        const res = await apiFetch<Record<string, unknown>>(
+          "/orders/verify-session",
+          {
+            method: "POST",
+            body: JSON.stringify({ sessionId }),
           }
+        );
+        if (!cancelled && res.message) {
+          setStatusNote(res.message);
         }
       } catch (err) {
         if (!cancelled && err instanceof Error) {
@@ -61,7 +66,7 @@ function PaymentSuccessContent() {
     return () => {
       cancelled = true;
     };
-  }, [sessionId, clearCart]);
+  }, [sessionId, clearCart, removeFromCart]);
 
   return (
     <div className="bg-editorial-grid flex min-h-[72vh] items-center justify-center bg-paper px-4 py-14">

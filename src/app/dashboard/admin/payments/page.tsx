@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { Search, ShieldCheck } from "lucide-react";
@@ -33,8 +33,8 @@ export default function AdminPaymentsPage() {
     const load = async () => {
       try {
         const res = await fetchFirstAvailable<unknown>([
-          "/payments/admin?limit=200",
-          "/payments?limit=200",
+          "/payments?limit=100",
+          "/payments",
         ]);
         if (!cancelled) {
           setPayments(extractArray<PaymentRecord>(res.data, ["payments"]));
@@ -122,7 +122,7 @@ export default function AdminPaymentsPage() {
                     typeof p.order === "object"
                       ? p.order?.orderNumber ||
                         p.order?._id?.slice(-8).toUpperCase()
-                      : (p.order || "—").slice(-8).toUpperCase();
+                      : (p.order || "â€”").slice(-8).toUpperCase();
                   return (
                     <tr key={p._id} className="hover:bg-sand/40">
                       <td className="px-4 py-3.5 font-mono text-xs font-bold">
@@ -138,7 +138,7 @@ export default function AdminPaymentsPage() {
                         {p.buyer?.email ||
                           p.user?.email ||
                           p.buyer?.name ||
-                          "—"}
+                          "â€”"}
                       </td>
                       <td className="px-4 py-3.5 font-mono text-xs uppercase">
                         <span className="inline-flex items-center gap-1">
@@ -170,3 +170,4 @@ export default function AdminPaymentsPage() {
     </DashboardShell>
   );
 }
+

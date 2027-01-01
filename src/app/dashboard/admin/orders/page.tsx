@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Search, X } from "lucide-react";
@@ -36,8 +36,8 @@ export default function AdminOrdersPage() {
     const load = async () => {
       try {
         const res = await fetchFirstAvailable<unknown>([
-          "/orders/admin?limit=200",
-          "/orders?limit=200",
+          "/orders/admin/all?limit=100&status=all",
+          "/orders/admin/all?limit=100",
         ]);
         if (!cancelled) {
           setOrders(extractArray<AdminOrder>(res.data, ["orders"]));
@@ -115,7 +115,7 @@ export default function AdminOrdersPage() {
           <p className="mt-3 text-xs text-ink-muted">
             Buyer:{" "}
             {selectedOrder.buyer?.name || selectedOrder.user?.name || "Buyer"} (
-            {selectedOrder.buyer?.email || selectedOrder.user?.email || "—"})
+            {selectedOrder.buyer?.email || selectedOrder.user?.email || "â€”"})
           </p>
           <ul className="mt-3 space-y-1.5 text-sm">
             {(selectedOrder.items || []).map((item, idx) => (
@@ -166,7 +166,7 @@ export default function AdminOrdersPage() {
                         {order.buyer?.name || order.user?.name || "Buyer"}
                       </p>
                       <p className="font-mono text-[11px] text-ink-muted">
-                        {order.buyer?.email || order.user?.email || "—"}
+                        {order.buyer?.email || order.user?.email || "â€”"}
                       </p>
                     </td>
                     <td className="px-4 py-3.5 font-mono text-xs">
@@ -204,3 +204,4 @@ export default function AdminOrdersPage() {
     </DashboardShell>
   );
 }
+

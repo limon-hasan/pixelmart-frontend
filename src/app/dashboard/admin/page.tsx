@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -96,8 +96,8 @@ export default function AdminOverviewPage() {
               "/products?limit=200",
             ]),
             fetchFirstAvailable<unknown>([
-              "/orders/admin?limit=200",
-              "/orders?limit=200",
+              "/orders/admin/all?limit=100&status=all",
+              "/orders/admin/all?limit=100",
             ]),
           ]);
 
@@ -274,7 +274,7 @@ export default function AdminOverviewPage() {
                 <Icon className="h-4 w-4 text-vermilion" />
               </div>
               <p className="mt-3 font-mono text-2xl font-extrabold text-ink">
-                {loaded ? card.value : "—"}
+                {loaded ? card.value : "â€”"}
               </p>
             </div>
           );
@@ -382,3 +382,4 @@ export default function AdminOverviewPage() {
     </DashboardShell>
   );
 }
+

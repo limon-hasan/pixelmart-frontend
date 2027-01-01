@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Image from "next/image";
@@ -15,7 +15,7 @@ import {
 import { toast } from "sonner";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { useCart } from "@/components/providers/CartProvider";
-import { ApiError, apiFetch } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { formatPrice, getEffectivePrice } from "@/lib/utils";
 import { getCategoryMeta, getSellerMeta } from "@/components/ui/ProductCard";
 
@@ -28,32 +28,6 @@ interface CheckoutResponse {
   sessionId?: string;
 }
 
-async function initiateCheckoutSession(payload: Record<string, unknown>) {
-  const endpoints = [
-    "/payments/checkout",
-    "/payments/create-checkout-session",
-    "/orders/checkout",
-    "/orders",
-  ];
-
-  let lastError: unknown = null;
-  for (const endpoint of endpoints) {
-    try {
-      return await apiFetch<CheckoutResponse>(endpoint, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.statusCode === 404) {
-        lastError = err;
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw lastError ?? new Error("Checkout endpoint could not be reached.");
-}
-
 function CheckoutContent() {
   const {
     items,
@@ -64,44 +38,50 @@ function CheckoutContent() {
     clearCart,
   } = useCart();
   const [couponCode, setCouponCode] = useState("");
-  const [processing, setProcessing] = useState(false);
+  const [processingId, setProcessingId] = useState<string | null>(null);
 
-  const handleCheckout = async () => {
-    if (items.length === 0) {
+  const handleCheckout = async (productId?: string) => {
+    const targetItem = productId
+      ? items.find((i) => i._id === productId)
+      : items[0];
+
+    if (!targetItem) {
       toast.error("Your cart is empty.");
       return;
     }
 
-    setProcessing(true);
+    setProcessingId(targetItem._id);
     try {
-      const origin = window.location.origin;
-      const res = await initiateCheckoutSession({
-        items: items.map((item) => ({
-          productId: item._id,
-          product: item._id,
-          quantity: 1,
-        })),
-        productIds: items.map((item) => item._id),
-        couponCode: couponCode.trim() || undefined,
-        successUrl: `${origin}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancelUrl: `${origin}/payment/cancelled`,
+      const res = await apiFetch<CheckoutResponse>("/orders/checkout-session", {
+        method: "POST",
+        body: JSON.stringify({
+          productId: targetItem._id,
+        }),
       });
 
       const data = res.data || {};
       const redirectUrl =
         data.url || data.checkoutUrl || data.sessionUrl || data.gatewayUrl;
 
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("pixelmart_pending_product_id", targetItem._id);
+      }
+
       if (redirectUrl) {
-        toast.success("Redirecting to secure Stripe checkout...");
+        toast.success(`Redirecting to Stripe for "${targetItem.title}"...`);
         window.location.href = redirectUrl;
         return;
       }
 
       if (data.orderId || data.sessionId) {
-        clearCart();
-        window.location.href = `/payment/success?orderId=${encodeURIComponent(
-          data.orderId || data.sessionId || "",
-        )}`;
+        if (items.length <= 1) {
+          clearCart();
+        } else {
+          removeFromCart(targetItem._id);
+        }
+        window.location.href = `/payment/success?session_id=${encodeURIComponent(
+          data.sessionId || ""
+        )}&orderId=${encodeURIComponent(data.orderId || "")}`;
         return;
       }
 
@@ -110,12 +90,17 @@ function CheckoutContent() {
       toast.error(
         err instanceof Error
           ? err.message
-          : "Could not initiate Stripe checkout.",
+          : "Could not initiate Stripe checkout."
       );
     } finally {
-      setProcessing(false);
+      setProcessingId(null);
     }
   };
+
+  const firstItem = items[0];
+  const firstItemPrice = firstItem
+    ? getEffectivePrice(firstItem.price, firstItem.discountPrice)
+    : 0;
 
   return (
     <div className="min-h-[75vh] bg-paper text-ink">
@@ -149,13 +134,23 @@ function CheckoutContent() {
           <div className="mt-8 grid gap-8 lg:grid-cols-12">
             {/* Cart Items */}
             <div className="space-y-4 lg:col-span-7">
+              {items.length > 1 && (
+                <div className="rounded-xs border border-ink bg-acid/30 px-4 py-3 text-xs text-ink">
+                  Each digital license is processed as an individual verified
+                  Stripe checkout. Pay for any item below—remaining items stay
+                  in your cart.
+                </div>
+              )}
+
               {items.map((item) => {
                 const cat = getCategoryMeta(item);
                 const seller = getSellerMeta(item);
                 const effective = getEffectivePrice(
                   item.price,
-                  item.discountPrice,
+                  item.discountPrice
                 );
+                const isBusy = processingId === item._id;
+
                 return (
                   <div
                     key={item._id}
@@ -186,7 +181,7 @@ function CheckoutContent() {
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
+                    <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
                       <div className="text-right">
                         <p className="font-mono text-base font-bold text-ink">
                           {formatPrice(effective)}
@@ -197,14 +192,31 @@ function CheckoutContent() {
                           </p>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => removeFromCart(item._id)}
-                        className="inline-flex items-center gap-1 rounded-xs border border-rule px-2.5 py-1 font-mono text-[10px] uppercase text-ink-muted hover:border-vermilion hover:text-vermilion"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Remove
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {items.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={processingId !== null}
+                            onClick={() => void handleCheckout(item._id)}
+                            className="inline-flex items-center gap-1 rounded-xs border border-ink bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold uppercase text-paper hover:bg-vermilion disabled:opacity-60"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <CreditCard className="h-3 w-3" />
+                            )}
+                            Pay
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeFromCart(item._id)}
+                          className="inline-flex items-center gap-1 rounded-xs border border-rule px-2.5 py-1 font-mono text-[10px] uppercase text-ink-muted hover:border-vermilion hover:text-vermilion"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Remove
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -218,7 +230,6 @@ function CheckoutContent() {
                   Payment Breakdown
                 </h2>
 
-                {/* Optional Coupon */}
                 <div className="mt-4">
                   <label className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-ink-muted">
                     <Tag className="h-3 w-3 text-vermilion" />
@@ -252,7 +263,9 @@ function CheckoutContent() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between border-t border-rule pt-3 text-base font-bold">
-                    <span>Final Amount</span>
+                    <span>
+                      {items.length === 1 ? "Final Amount" : "Cart Total"}
+                    </span>
                     <span className="font-mono text-2xl text-ink">
                       {formatPrice(finalTotal)}
                     </span>
@@ -261,19 +274,24 @@ function CheckoutContent() {
 
                 <button
                   type="button"
-                  disabled={processing}
-                  onClick={() => void handleCheckout()}
+                  disabled={processingId !== null}
+                  onClick={() => void handleCheckout(firstItem?._id)}
                   className="mt-5 flex w-full items-center justify-center gap-2 rounded-xs border border-ink bg-vermilion px-5 py-3.5 font-mono text-xs font-bold uppercase tracking-wider text-paper shadow-ink-sm transition-colors hover:bg-vermilion-dark disabled:opacity-60"
                 >
-                  {processing ? (
+                  {processingId !== null ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Connecting Stripe...
                     </>
-                  ) : (
+                  ) : items.length === 1 ? (
                     <>
                       <CreditCard className="h-4 w-4" />
                       Pay {formatPrice(finalTotal)} with Stripe
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="h-4 w-4" />
+                      Pay {formatPrice(firstItemPrice)} for First Item
                     </>
                   )}
                 </button>
