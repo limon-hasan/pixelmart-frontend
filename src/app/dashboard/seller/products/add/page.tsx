@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
-import { apiFetch, getBackendBaseUrl } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import type { CategorySummary } from "@/types";
 
 const ALLOWED_EXTENSIONS = [
@@ -142,7 +142,12 @@ export default function AddProductPage() {
       formData.append("fileSize", fileSize || String(digitalFile.size));
       formData.append("file", digitalFile);
 
-      const response = await fetch(`${getBackendBaseUrl()}/api/v1/products`, {
+      const backendUrl = (
+        process.env.NEXT_PUBLIC_BACKEND_URL ||
+        "https://pixelmart-backend-biez.onrender.com"
+      ).replace(/\/$/, "");
+      
+      const response = await fetch(`${backendUrl}/api/v1/products`, {
         method: "POST",
         credentials: "include",
         body: formData,
