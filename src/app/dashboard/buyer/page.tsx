@@ -10,6 +10,7 @@ import { formatPrice } from "@/lib/utils";
 interface BuyerOrder {
   _id: string;
   orderNumber?: string;
+  amount?: number;
   totalAmount?: number;
   finalAmount?: number;
   paymentStatus?: string;
@@ -29,6 +30,9 @@ interface BuyerOverviewStats {
   downloadableCount: number;
   totalReviews: number;
 }
+
+const getOrderAmount = (order: BuyerOrder): number =>
+  Number(order.finalAmount ?? order.totalAmount ?? order.amount ?? 0);
 
 export default function BuyerDashboardOverviewPage() {
   const [orders, setOrders] = useState<BuyerOrder[]>([]);
@@ -51,7 +55,11 @@ export default function BuyerDashboardOverviewPage() {
             "/orders/my",
             "/orders",
           ]),
-          fetchFirstAvailable<unknown>(["/reviews/my-reviews", "/reviews/my"]),
+          fetchFirstAvailable<unknown>([
+            "/reviews/me",
+            "/reviews/my-reviews",
+            "/reviews/my",
+          ]),
           fetchFirstAvailable<Record<string, number>>([
             "/analytics/buyer",
             "/analytics/buyer-overview",
@@ -80,7 +88,7 @@ export default function BuyerDashboardOverviewPage() {
             o.orderStatus === "completed"
         );
         const computedSpent = paidOrders.reduce(
-          (sum, o) => sum + Number(o.finalAmount ?? o.totalAmount ?? 0),
+          (sum, o) => sum + getOrderAmount(o),
           0
         );
         const computedDownloads = paidOrders.reduce(
@@ -88,11 +96,14 @@ export default function BuyerDashboardOverviewPage() {
           0
         );
 
+        const analyticsSpent = Number(analytics?.totalSpent ?? 0);
+
         setOrders(orderList);
         setStats({
-          totalPurchases: analytics?.totalPurchases ?? orderList.length,
-          totalSpent: analytics?.totalSpent ?? computedSpent,
-          downloadableCount: analytics?.downloadableProducts ?? computedDownloads,
+          totalPurchases: analytics?.totalPurchases || orderList.length,
+          totalSpent: analyticsSpent > 0 ? analyticsSpent : computedSpent,
+          downloadableCount:
+            analytics?.downloadableProducts || computedDownloads,
           totalReviews: analytics?.totalReviews ?? reviewList.length,
         });
       } finally {
@@ -210,9 +221,7 @@ export default function BuyerDashboardOverviewPage() {
                     {order.paymentStatus || order.status || "pending"}
                   </span>
                   <span className="font-mono text-sm font-bold text-ink">
-                    {formatPrice(
-                      Number(order.finalAmount ?? order.totalAmount ?? 0)
-                    )}
+                    {formatPrice(getOrderAmount(order))}
                   </span>
                 </div>
               </div>
