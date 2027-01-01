@@ -32,7 +32,7 @@ export default function BuyerReviewsPage() {
     const load = async () => {
       try {
         const res = await fetchFirstAvailable<unknown>([
-          "/reviews/my-reviews",
+          "/reviews/me", "/reviews/my-reviews",
           "/reviews/my",
         ]);
         if (!cancelled) {
@@ -228,3 +228,4 @@ export default function BuyerReviewsPage() {
     </DashboardShell>
   );
 }
+
