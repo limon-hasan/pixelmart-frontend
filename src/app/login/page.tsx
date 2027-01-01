@@ -1,12 +1,47 @@
-"use client";
+﻿"use client";
 
 import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  ShieldCheck,
+  Store,
+  User as UserIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { useAuth } from "@/components/providers/AppProviders";
+
+const DEMO_ACCOUNTS = [
+  {
+    role: "buyer",
+    label: "Buyer",
+    hint: "Orders & Downloads",
+    email: "buyer@pixelmart.dev",
+    password: "PixelMart@2027",
+    icon: UserIcon,
+  },
+  {
+    role: "seller",
+    label: "Seller",
+    hint: "Studio & AI Copilot",
+    email: "seller@pixelmart.dev",
+    password: "PixelMart@2027",
+    icon: Store,
+  },
+  {
+    role: "admin",
+    label: "Admin",
+    hint: "Moderation & KPIs",
+    email: "demo-admin@pixelmart.dev",
+    password: "PixelMart@2027",
+    icon: ShieldCheck,
+  },
+] as const;
 
 function LoginForm() {
   const router = useRouter();
@@ -18,13 +53,43 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [demoRoleLoading, setDemoRoleLoading] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const performLogin = async (loginEmail: string, loginPassword: string) => {
+    setErrorMsg(null);
+    const { error } = await authClient.signIn.email({
+      email: loginEmail.trim().toLowerCase(),
+      password: loginPassword,
+    });
+
+    if (error) {
+      const msg = error.message || "Invalid email or password.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+
+    const resolvedUser = await refreshUser();
+    toast.success(
+      `Welcome back${resolvedUser?.name ? `, ${resolvedUser.name}` : ""}!`
+    );
+
+    if (redirectTo && redirectTo.startsWith("/")) {
+      router.push(redirectTo);
+    } else if (resolvedUser?.role === "admin") {
+      router.push("/dashboard/admin");
+    } else if (resolvedUser?.role === "seller") {
+      router.push("/dashboard/seller");
+    } else {
+      router.push("/dashboard/buyer");
+    }
+    router.refresh();
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-
     if (!email.trim() || !password) {
       const msg = "Please enter your email and password.";
       setErrorMsg(msg);
@@ -34,33 +99,7 @@ function LoginForm() {
 
     setSubmitting(true);
     try {
-      const { error } = await authClient.signIn.email({
-        email: email.trim().toLowerCase(),
-        password,
-      });
-
-      if (error) {
-        const msg = error.message || "Invalid email or password.";
-        setErrorMsg(msg);
-        toast.error(msg);
-        return;
-      }
-
-      const resolvedUser = await refreshUser();
-      toast.success(
-        `Welcome back${resolvedUser?.name ? `, ${resolvedUser.name}` : ""}!`,
-      );
-
-      if (redirectTo && redirectTo.startsWith("/")) {
-        router.push(redirectTo);
-      } else if (resolvedUser?.role === "admin") {
-        router.push("/dashboard/admin");
-      } else if (resolvedUser?.role === "seller") {
-        router.push("/dashboard/seller");
-      } else {
-        router.push("/dashboard/buyer");
-      }
-      router.refresh();
+      await performLogin(email, password);
     } catch (err) {
       const msg =
         err instanceof Error
@@ -70,6 +109,26 @@ function LoginForm() {
       toast.error(msg);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDemoLogin = async (
+    account: (typeof DEMO_ACCOUNTS)[number]
+  ) => {
+    setEmail(account.email);
+    setPassword(account.password);
+    setDemoRoleLoading(account.role);
+    try {
+      await performLogin(account.email, account.password);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Demo sign in failed. Please try again.";
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setDemoRoleLoading(null);
     }
   };
 
@@ -88,7 +147,7 @@ function LoginForm() {
       if (res?.error) {
         toast.error(
           res.error.message ||
-            "Google sign-in is not configured on the server.",
+            "Google sign-in is not configured on the server."
         );
       }
     } catch {
@@ -97,6 +156,8 @@ function LoginForm() {
       setGoogleLoading(false);
     }
   };
+
+  const isBusy = submitting || Boolean(demoRoleLoading) || googleLoading;
 
   return (
     <div className="bg-editorial-grid flex min-h-[80vh] items-center justify-center bg-paper px-4 py-12">
@@ -111,13 +172,52 @@ function LoginForm() {
           Access your purchases, downloads, or creator studio.
         </p>
 
+        {/* 1-Click Demo Access for Recruiters & Reviewers */}
+        <div className="mt-5 rounded-xs border border-ink bg-paper p-3.5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-ink">
+              1-Click Demo Access
+            </span>
+            <span className="rounded-xs bg-acid px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-ink">
+              Instant
+            </span>
+          </div>
+          <div className="mt-2.5 grid grid-cols-3 gap-2">
+            {DEMO_ACCOUNTS.map((acc) => {
+              const Icon = acc.icon;
+              const loadingThis = demoRoleLoading === acc.role;
+              return (
+                <button
+                  key={acc.role}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleDemoLogin(acc)}
+                  className="flex flex-col items-center justify-center rounded-xs border border-rule bg-surface px-2 py-2.5 text-center transition-colors hover:border-ink hover:bg-acid/30 disabled:opacity-60"
+                >
+                  {loadingThis ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-ink" />
+                  ) : (
+                    <Icon className="h-4 w-4 text-vermilion" />
+                  )}
+                  <span className="mt-1 font-mono text-[11px] font-bold uppercase text-ink">
+                    {acc.label}
+                  </span>
+                  <span className="mt-0.5 text-[10px] leading-tight text-ink-muted">
+                    {acc.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {errorMsg && (
           <div className="mt-4 rounded-xs border border-vermilion bg-vermilion/10 px-3.5 py-2.5 text-xs font-medium text-vermilion-dark">
             {errorMsg}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
             <label className="block font-mono text-[11px] uppercase tracking-wider text-ink-muted">
               Email Address
@@ -162,7 +262,7 @@ function LoginForm() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={isBusy}
             className="flex w-full items-center justify-center gap-2 rounded-xs border border-ink bg-ink px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-paper transition-colors hover:bg-vermilion disabled:opacity-60"
           >
             {submitting ? (
@@ -190,7 +290,7 @@ function LoginForm() {
         <button
           type="button"
           onClick={() => void handleGoogleLogin()}
-          disabled={googleLoading}
+          disabled={isBusy}
           className="flex w-full items-center justify-center gap-2.5 rounded-xs border border-rule bg-paper px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink hover:bg-sand disabled:opacity-60"
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">

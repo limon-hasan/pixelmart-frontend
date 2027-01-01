@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -69,6 +69,16 @@ export function Navbar() {
     return null;
   }
 
+  const visibleNavLinks = NAV_LINKS.filter((item) => {
+    if (
+      item.href === "/become-seller" &&
+      (user?.role === "seller" || user?.role === "admin")
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   const dashboardHref =
     user?.role === "admin"
       ? "/dashboard/admin"
@@ -77,11 +87,11 @@ export function Navbar() {
         : "/dashboard/buyer";
 
   const profileHref =
-    user?.role === "seller"
-      ? "/dashboard/seller/profile"
-      : user?.role === "buyer"
-        ? "/dashboard/buyer/profile"
-        : "/dashboard/profile";
+    user?.role === "admin"
+      ? "/dashboard/admin"
+      : user?.role === "seller"
+        ? "/dashboard/seller/profile"
+        : "/dashboard/buyer/profile";
 
   return (
     <header className="sticky top-0 z-40 border-b border-rule bg-paper/95 backdrop-blur-md">
@@ -98,7 +108,7 @@ export function Navbar() {
 
         {/* Desktop Nav */}
         <nav className="hidden items-center gap-1 lg:flex">
-          {NAV_LINKS.map((item) => {
+          {visibleNavLinks.map((item) => {
             const isActive =
               item.href === "/"
                 ? pathname === "/"
@@ -112,7 +122,7 @@ export function Navbar() {
                   "flex items-center gap-1.5 rounded-sm px-3 py-2 text-sm font-medium transition-colors",
                   isActive
                     ? "bg-ink text-paper"
-                    : "text-ink-muted hover:bg-sand hover:text-ink",
+                    : "text-ink-muted hover:bg-sand hover:text-ink"
                 )}
               >
                 {isActive && (
@@ -200,7 +210,7 @@ export function Navbar() {
                         className="flex items-center gap-2 rounded-xs px-3 py-2 text-sm text-ink hover:bg-sand"
                       >
                         <UserIcon className="h-4 w-4 text-ink-muted" />
-                        Profile
+                        {user.role === "admin" ? "Admin Console" : "Profile"}
                       </Link>
                     </div>
                     <div className="border-t border-rule pt-1">
@@ -271,7 +281,7 @@ export function Navbar() {
       {mobileOpen && (
         <div className="border-t border-rule bg-surface px-4 pb-5 pt-3 lg:hidden">
           <div className="flex flex-col gap-1">
-            {NAV_LINKS.map((item) => (
+            {visibleNavLinks.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -280,7 +290,7 @@ export function Navbar() {
                   "rounded-sm px-3 py-2.5 text-sm font-medium",
                   pathname === item.href
                     ? "bg-ink text-paper"
-                    : "text-ink hover:bg-sand",
+                    : "text-ink hover:bg-sand"
                 )}
               >
                 {item.label}
