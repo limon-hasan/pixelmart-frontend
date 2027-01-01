@@ -1,14 +1,8 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowUpRight,
-  Download,
-  ShoppingBag,
-  Star,
-  Wallet,
-} from "lucide-react";
+import { ArrowUpRight, Download, ShoppingBag, Star, Wallet } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { extractArray, fetchFirstAvailable } from "@/lib/dashboard-api";
 import { formatPrice } from "@/lib/utils";
@@ -83,23 +77,22 @@ export default function BuyerDashboardOverviewPage() {
           (o) =>
             o.paymentStatus === "paid" ||
             o.paymentStatus === "completed" ||
-            o.orderStatus === "completed",
+            o.orderStatus === "completed"
         );
         const computedSpent = paidOrders.reduce(
           (sum, o) => sum + Number(o.finalAmount ?? o.totalAmount ?? 0),
-          0,
+          0
         );
         const computedDownloads = paidOrders.reduce(
           (sum, o) => sum + (o.items?.length || 1),
-          0,
+          0
         );
 
         setOrders(orderList);
         setStats({
           totalPurchases: analytics?.totalPurchases ?? orderList.length,
           totalSpent: analytics?.totalSpent ?? computedSpent,
-          downloadableCount:
-            analytics?.downloadableProducts ?? computedDownloads,
+          downloadableCount: analytics?.downloadableProducts ?? computedDownloads,
           totalReviews: analytics?.totalReviews ?? reviewList.length,
         });
       } finally {
@@ -218,7 +211,7 @@ export default function BuyerDashboardOverviewPage() {
                   </span>
                   <span className="font-mono text-sm font-bold text-ink">
                     {formatPrice(
-                      Number(order.finalAmount ?? order.totalAmount ?? 0),
+                      Number(order.finalAmount ?? order.totalAmount ?? 0)
                     )}
                   </span>
                 </div>
