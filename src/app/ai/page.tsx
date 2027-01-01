@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Suspense, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
@@ -8,13 +8,27 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { ProductCard } from "@/components/ui/ProductCard";
 import type { Product } from "@/types";
 
+interface RawRecommendationEntry {
+  matchScore?: number;
+  reason?: string;
+  product?: Product;
+  _id?: string;
+}
+
+interface NormalizedRecommendation {
+  product: Product;
+  matchScore?: number;
+  reason?: string;
+}
+
 interface AiRecommendationPayload {
+  poweredBy?: string;
   summary?: string;
   explanation?: string;
   reasoning?: string;
   message?: string;
-  recommendations?: Product[];
-  products?: Product[];
+  recommendations?: RawRecommendationEntry[];
+  products?: RawRecommendationEntry[];
 }
 
 const SAMPLE_PROMPTS = [
@@ -23,6 +37,30 @@ const SAMPLE_PROMPTS = [
   "Recommend a modern variable sans-serif font for a fintech UI",
   "Affordable digital assets under $35 for a developer portfolio",
 ];
+
+function normalizeRecommendations(
+  rawList: RawRecommendationEntry[]
+): NormalizedRecommendation[] {
+  const results: NormalizedRecommendation[] = [];
+
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== "object") continue;
+
+    if (entry.product && typeof entry.product === "object") {
+      results.push({
+        product: entry.product,
+        matchScore: entry.matchScore,
+        reason: entry.reason,
+      });
+    } else if (entry._id) {
+      results.push({
+        product: entry as unknown as Product,
+      });
+    }
+  }
+
+  return results;
+}
 
 async function queryAiRecommendations(query: string) {
   const endpoints = [
@@ -35,10 +73,13 @@ async function queryAiRecommendations(query: string) {
 
   for (const endpoint of endpoints) {
     try {
-      return await apiFetch<AiRecommendationPayload | Product[]>(endpoint, {
-        method: "POST",
-        body: JSON.stringify({ query, prompt: query }),
-      });
+      return await apiFetch<AiRecommendationPayload | RawRecommendationEntry[]>(
+        endpoint,
+        {
+          method: "POST",
+          body: JSON.stringify({ query }),
+        }
+      );
     } catch (err) {
       if (err instanceof ApiError && err.statusCode === 404) {
         lastErr = err;
@@ -57,7 +98,10 @@ function AiFinderContent() {
   const [query, setQuery] = useState(initialQuery);
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [poweredBy, setPoweredBy] = useState<string | null>(null);
+  const [recommendations, setRecommendations] = useState<
+    NormalizedRecommendation[]
+  >([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
 
@@ -76,24 +120,26 @@ function AiFinderContent() {
       const data = res.data;
 
       if (Array.isArray(data)) {
-        setProducts(data);
+        setRecommendations(normalizeRecommendations(data));
+        setPoweredBy(null);
         setSummary(
-          res.message || "Here are the closest matching assets from PixelMart.",
+          res.message || "Here are the closest matching assets from PixelMart."
         );
       } else if (data && typeof data === "object") {
-        const list = Array.isArray(data.recommendations)
+        const rawList = Array.isArray(data.recommendations)
           ? data.recommendations
           : Array.isArray(data.products)
             ? data.products
             : [];
-        setProducts(list);
+        setRecommendations(normalizeRecommendations(rawList));
+        setPoweredBy(data.poweredBy || null);
         setSummary(
           data.summary ||
             data.explanation ||
             data.reasoning ||
             data.message ||
             res.message ||
-            "Matched digital products based on your brief.",
+            "Matched digital products based on your brief."
         );
       }
     } catch (err) {
@@ -202,23 +248,47 @@ function AiFinderContent() {
           <div className="space-y-8">
             {summary && (
               <div className="rounded-sm border border-ink bg-surface p-6 shadow-ink-sm">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-vermilion">
-                  AI Recommendation Summary
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-vermilion">
+                    AI Recommendation Summary
+                  </p>
+                  {poweredBy && (
+                    <span className="rounded-xs border border-ink bg-acid px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-ink">
+                      {poweredBy === "gemini"
+                        ? "Powered by Gemini AI"
+                        : "Smart Catalog Match"}
+                    </span>
+                  )}
+                </div>
                 <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink">
                   {summary}
                 </p>
               </div>
             )}
 
-            {products.length > 0 ? (
+            {recommendations.length > 0 ? (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {products.map((product, idx) => (
-                  <ProductCard
-                    key={product._id}
-                    product={product}
-                    index={idx}
-                  />
+                {recommendations.map((entry, idx) => (
+                  <div
+                    key={entry.product._id || idx}
+                    className="flex flex-col gap-2"
+                  >
+                    <ProductCard product={entry.product} index={idx} />
+                    {(entry.matchScore || entry.reason) && (
+                      <div className="rounded-xs border border-rule bg-surface px-3.5 py-2.5 text-xs text-ink-muted">
+                        {typeof entry.matchScore === "number" && (
+                          <span className="mr-2 inline-block rounded-xs border border-ink bg-acid px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-ink">
+                            {entry.matchScore}% Match
+                          </span>
+                        )}
+                        {entry.reason && (
+                          <span className="leading-relaxed text-ink">
+                            {entry.reason}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             ) : (
